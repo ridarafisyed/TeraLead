@@ -104,7 +104,9 @@ Indexes:
 - `REQUEST_TIMEOUT`
 
 ## Deployment Notes
-- Frontend URL: `<to be filled>`
+- Frontend (Vercel): set project Root Directory to `frontend`.
+- Frontend env var on Vercel: `NEXT_PUBLIC_API_BASE_URL=https://<your-backend>.onrender.com`
+- Backend (Render): set `FRONTEND_URL=https://<your-frontend>.vercel.app`
 - Backend URL: `<to be filled>`
 - AI service URL: `<to be filled>`
 - Managed DB provider: `<Supabase/Neon project URL>`
