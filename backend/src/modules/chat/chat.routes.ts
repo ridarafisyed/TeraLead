@@ -1,77 +1,43 @@
-import { MessageRole } from '@prisma/client';
 import { Router } from 'express';
-import { prisma } from '../../db/prisma.js';
+import rateLimit from 'express-rate-limit';
 import { validate } from '../../middleware/validate.js';
-import { aiProvider } from '../../providers/index.js';
-import { HttpError } from '../../utils/http.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { getSingleParam, requireAuthContext } from '../../utils/request.js';
+import type { CreateChatInput, ListMessagesQuery } from './chat.schemas.js';
 import { createChatSchema, listMessagesSchema } from './chat.schemas.js';
+import { chatService } from './chat.service.js';
+
+// 60 AI generations per user per hour. Keyed by userId (set by requireAuth
+// before this router is reached) so shared IPs don't pool into one bucket.
+const chatGenerationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.auth!.sub,
+  message: { code: 'RATE_LIMITED', message: 'Too many AI requests. Please wait before sending another message.' }
+});
 
 export const chatRouter = Router();
 
-chatRouter.get('/patients/:id/messages', validate(listMessagesSchema), async (req, res, next) => {
-  try {
-    const patientId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const patient = await prisma.patient.findFirst({
-      where: { id: patientId, userId: req.auth!.sub },
-      select: { id: true }
-    });
+chatRouter.get(
+  '/patients/:id/messages',
+  validate(listMessagesSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const patientId = getSingleParam(req.params.id, 'id');
+    const result = await chatService.listMessagesForPatient(auth.sub, patientId, req.query as unknown as ListMessagesQuery);
+    res.json(result);
+  })
+);
 
-    if (!patient) {
-      throw new HttpError(404, 'PATIENT_NOT_FOUND', 'Patient not found');
-    }
-
-    const limitRaw = req.query.limit;
-    const limit = typeof limitRaw === 'string' ? Number(limitRaw) : 50;
-    const items = await prisma.message.findMany({
-      where: { patientId },
-      orderBy: { createdAt: 'asc' },
-      take: limit
-    });
-
-    res.json({ items });
-  } catch (error) {
-    next(error);
-  }
-});
-
-chatRouter.post('/chat', validate(createChatSchema), async (req, res, next) => {
-  try {
-    const { patientId, message } = req.body;
-    const patient = await prisma.patient.findFirst({
-      where: { id: patientId, userId: req.auth!.sub },
-      select: { id: true, name: true, medicalNotes: true }
-    });
-
-    if (!patient) {
-      throw new HttpError(404, 'PATIENT_NOT_FOUND', 'Patient not found');
-    }
-
-    await prisma.message.create({
-      data: {
-        patientId,
-        role: MessageRole.USER,
-        content: message
-      }
-    });
-
-    const reply = await aiProvider.generate({
-      message,
-      patientContext: {
-        name: patient.name,
-        medicalNotes: patient.medicalNotes
-      }
-    });
-
-    await prisma.message.create({
-      data: {
-        patientId,
-        role: MessageRole.AI,
-        content: reply
-      }
-    });
-
-    res.json({ reply });
-  } catch (error) {
-    next(error);
-  }
-});
+chatRouter.post(
+  '/chat',
+  chatGenerationLimiter,
+  validate(createChatSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const result = await chatService.createReply(auth.sub, req.body as CreateChatInput);
+    res.json(result);
+  })
+);

@@ -1,49 +1,43 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { setAuthToken } from '@/lib/api';
+import { logout as apiLogout, me } from '@/features/auth/authApi';
 
 type AuthContextValue = {
-  token: string | null;
+  userEmail: string | null;
   isAuthenticated: boolean;
   isReady: boolean;
-  login: (token: string) => void;
-  logout: () => void;
+  login: (email: string) => void;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-const STORAGE_KEY = 'teralead_token';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [token, setToken] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    const existing = window.localStorage.getItem(STORAGE_KEY);
-    if (existing) {
-      setToken(existing);
-      setAuthToken(existing);
-    }
-    setIsReady(true);
+    me()
+      .then((data) => setUserEmail(data.email))
+      .catch(() => {})
+      .finally(() => setIsReady(true));
   }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      token,
-      isAuthenticated: Boolean(token),
+      userEmail,
+      isAuthenticated: userEmail !== null,
       isReady,
-      login(nextToken: string) {
-        setToken(nextToken);
-        setAuthToken(nextToken);
-        window.localStorage.setItem(STORAGE_KEY, nextToken);
+      login(email: string) {
+        setUserEmail(email);
       },
-      logout() {
-        setToken(null);
-        setAuthToken(null);
-        window.localStorage.removeItem(STORAGE_KEY);
+      async logout() {
+        await apiLogout().catch(() => {});
+        setUserEmail(null);
       }
     }),
-    [isReady, token]
+    [isReady, userEmail]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { prisma } from '../../db/prisma.js';
 import { validate } from '../../middleware/validate.js';
-import { HttpError } from '../../utils/http.js';
+import { asyncHandler } from '../../utils/asyncHandler.js';
+import { getSingleParam, requireAuthContext } from '../../utils/request.js';
+import { patientService } from './patient.service.js';
+import type { ListPatientsQuery, PatientInput, PatientUpdateInput } from './patient.schemas.js';
 import {
   createPatientSchema,
   listPatientsSchema,
@@ -11,98 +13,55 @@ import {
 
 export const patientRouter = Router();
 
-patientRouter.get('/', validate(listPatientsSchema), async (req, res, next) => {
-  try {
-    const pageRaw = req.query.page;
-    const limitRaw = req.query.limit;
-    const page = typeof pageRaw === 'string' ? Number(pageRaw) : 1;
-    const limit = typeof limitRaw === 'string' ? Number(limitRaw) : 10;
-    const userId = req.auth!.sub;
+patientRouter.get(
+  '/',
+  validate(listPatientsSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const result = await patientService.listForUser(auth.sub, req.query as unknown as ListPatientsQuery);
+    res.json(result);
+  })
+);
 
-    const [items, total] = await prisma.$transaction([
-      prisma.patient.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit
-      }),
-      prisma.patient.count({ where: { userId } })
-    ]);
-
-    res.json({ items, page, limit, total });
-  } catch (error) {
-    next(error);
-  }
-});
-
-patientRouter.post('/', validate(createPatientSchema), async (req, res, next) => {
-  try {
-    const patient = await prisma.patient.create({
-      data: {
-        ...req.body,
-        userId: req.auth!.sub
-      }
-    });
-
+patientRouter.post(
+  '/',
+  validate(createPatientSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const patient = await patientService.createForUser(auth.sub, req.body as PatientInput);
     res.status(201).json(patient);
-  } catch (error) {
-    next(error);
-  }
-});
+  })
+);
 
-patientRouter.get('/:id', validate(patientIdSchema), async (req, res, next) => {
-  try {
-    const patientId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const patient = await prisma.patient.findFirst({
-      where: { id: patientId, userId: req.auth!.sub }
-    });
-
-    if (!patient) {
-      throw new HttpError(404, 'PATIENT_NOT_FOUND', 'Patient not found');
-    }
-
+patientRouter.get(
+  '/:id',
+  validate(patientIdSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const patientId = getSingleParam(req.params.id, 'id');
+    const patient = await patientService.getForUser(auth.sub, patientId);
     res.json(patient);
-  } catch (error) {
-    next(error);
-  }
-});
+  })
+);
 
-patientRouter.put('/:id', validate(updatePatientSchema), async (req, res, next) => {
-  try {
-    const patientId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const existing = await prisma.patient.findFirst({
-      where: { id: patientId, userId: req.auth!.sub },
-      select: { id: true }
-    });
-
-    if (!existing) {
-      throw new HttpError(404, 'PATIENT_NOT_FOUND', 'Patient not found');
-    }
-
-    const patient = await prisma.patient.update({
-      where: { id: patientId },
-      data: req.body
-    });
-
+patientRouter.put(
+  '/:id',
+  validate(updatePatientSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const patientId = getSingleParam(req.params.id, 'id');
+    const patient = await patientService.updateForUser(auth.sub, patientId, req.body as PatientUpdateInput);
     res.json(patient);
-  } catch (error) {
-    next(error);
-  }
-});
+  })
+);
 
-patientRouter.delete('/:id', validate(patientIdSchema), async (req, res, next) => {
-  try {
-    const patientId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const deleted = await prisma.patient.deleteMany({
-      where: { id: patientId, userId: req.auth!.sub }
-    });
-
-    if (deleted.count === 0) {
-      throw new HttpError(404, 'PATIENT_NOT_FOUND', 'Patient not found');
-    }
-
-    res.json({ ok: true });
-  } catch (error) {
-    next(error);
-  }
-});
+patientRouter.delete(
+  '/:id',
+  validate(patientIdSchema),
+  asyncHandler(async (req, res) => {
+    const auth = requireAuthContext(req);
+    const patientId = getSingleParam(req.params.id, 'id');
+    const result = await patientService.deleteForUser(auth.sub, patientId);
+    res.json(result);
+  })
+);

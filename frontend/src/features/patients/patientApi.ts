@@ -2,8 +2,22 @@ import { apiRequest } from '@/lib/api';
 import type { PaginatedPatients, Patient } from './types';
 import type { PatientFormValues } from './patientSchema';
 
-export function listPatients(page: number, limit: number) {
-  return apiRequest<PaginatedPatients>(`/patients?page=${page}&limit=${limit}`);
+type ListPatientsOptions = {
+  limit?: number;
+  page?: number;
+  q?: string;
+};
+
+export function listPatients(options: ListPatientsOptions = {}) {
+  const params = new URLSearchParams();
+  params.set('page', String(options.page ?? 1));
+  params.set('limit', String(options.limit ?? 10));
+
+  if (options.q?.trim()) {
+    params.set('q', options.q.trim());
+  }
+
+  return apiRequest<PaginatedPatients>(`/patients?${params.toString()}`);
 }
 
 export function getPatient(id: string) {

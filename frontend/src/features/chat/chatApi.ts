@@ -8,10 +8,20 @@ export type Message = {
   createdAt: string;
 };
 
+export type MessageListResponse = {
+  items: Message[];
+};
+
+export type SendChatResponse = {
+  reply: string;
+  source: 'ai-service' | 'gemini' | 'huggingface' | 'mock' | 'openai';
+  warning?: string;
+};
+
 export function listMessages(patientId: string, limit = 50) {
-  return apiRequest<{ items: Message[] }>(`/patients/${patientId}/messages?limit=${limit}`);
+  return apiRequest<MessageListResponse>(`/patients/${patientId}/messages?limit=${limit}`);
 }
 
 export function sendChat(payload: { patientId: string; message: string }) {
-  return apiRequest<{ reply: string }>('/chat', { method: 'POST', body: payload });
+  return apiRequest<SendChatResponse>('/chat', { method: 'POST', body: payload });
 }

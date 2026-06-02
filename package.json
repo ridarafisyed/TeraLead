@@ -1,0 +1,11 @@
+{
+  "name": "teralead",
+  "private": true,
+  "scripts": {
+    "setup": "./scripts/setup-local.sh",
+    "dev": "./scripts/dev.sh",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose stop postgres",
+    "seed": "npm --prefix backend run prisma:seed"
+  }
+}

@@ -61,7 +61,11 @@ export const openApiDocument = {
           email: { type: 'string', format: 'email' },
           phone: { type: 'string' },
           dob: { type: 'string', format: 'date-time' },
-          medicalNotes: { type: 'string', nullable: true }
+          gender: { type: 'string', nullable: true },
+          address: { type: 'string', nullable: true },
+          bloodGroup: { type: 'string', nullable: true },
+          medicalNotes: { type: 'string', nullable: true },
+          notes: { type: 'string', nullable: true }
         },
         required: ['name', 'email', 'phone', 'dob']
       },
@@ -80,12 +84,25 @@ export const openApiDocument = {
           }
         ]
       },
+      PatientListItem: {
+        allOf: [
+          { $ref: '#/components/schemas/Patient' },
+          {
+            type: 'object',
+            properties: {
+              messageCount: { type: 'integer' },
+              lastMessageAt: { type: 'string', format: 'date-time', nullable: true },
+              lastMessagePreview: { type: 'string', nullable: true }
+            }
+          }
+        ]
+      },
       PaginatedPatients: {
         type: 'object',
         properties: {
           items: {
             type: 'array',
-            items: { $ref: '#/components/schemas/Patient' }
+            items: { $ref: '#/components/schemas/PatientListItem' }
           },
           page: { type: 'integer' },
           limit: { type: 'integer' },
@@ -222,6 +239,11 @@ export const openApiDocument = {
             in: 'query',
             name: 'limit',
             schema: { type: 'integer', default: 10 }
+          },
+          {
+            in: 'query',
+            name: 'q',
+            schema: { type: 'string' }
           }
         ],
         responses: {

@@ -4,8 +4,8 @@ import { QueryProvider } from '@/providers/QueryProvider';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 
 export const metadata: Metadata = {
-  title: 'TeraLead Dental Assistant',
-  description: 'AI-powered patient assistant dashboard'
+  title: 'TeraLead',
+  description: 'A polished local MVP for patient intake, follow-up, and AI-assisted clinic workflows.'
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

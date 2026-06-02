@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
@@ -13,28 +13,80 @@ enum MessageRole {
   AI
 }
 
+model Role {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now())
+  users     User[]
+}
+
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  email        String    @unique
-  passwordHash String
-  createdAt    DateTime  @default(now())
-  patients     Patient[]
+  id            String       @id @default(uuid()) @db.Uuid
+  fullName      String?
+  email         String       @unique
+  phone         String?
+  passwordHash  String
+  roleId        String?      @db.Uuid
+  role          Role?        @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  patients       Patient[]
+  doctorProfile  Doctor?
+  attachments    Attachment[] @relation("AttachmentUploadedBy")
+  auditLogs      AuditLog[]
+  refreshTokens  RefreshToken[]
+
+  @@index([roleId])
+}
+
+model Doctor {
+  id              String         @id @default(uuid()) @db.Uuid
+  userId          String         @unique @db.Uuid
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization  String?
+  licenseNumber   String?        @unique
+  createdAt       DateTime       @default(now())
+  assignedPatients Patient[]     @relation("PatientAssignedDoctor")
+  appointments    Appointment[]
+  consultations   Consultation[]
+  treatmentPlans  TreatmentPlan[]
+  prescriptions   Prescription[]
 }
 
 model Patient {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @db.Uuid
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name         String
-  email        String
-  phone        String
-  dob          DateTime
-  medicalNotes String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  messages     Message[]
+  id                 String                 @id @default(uuid()) @db.Uuid
+  userId             String                 @db.Uuid
+  assignedDoctorId   String?                @db.Uuid
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedDoctor     Doctor?                @relation("PatientAssignedDoctor", fields: [assignedDoctorId], references: [id], onDelete: SetNull)
+  name               String
+  email              String
+  phone              String
+  dob                DateTime
+  gender             String?
+  address            String?
+  bloodGroup         String?
+  medicalNotes       String?
+  notes              String?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  messages           Message[]
+  emergencyContacts  EmergencyContact[]
+  medicalHistory     PatientMedicalHistory[]
+  allergies          PatientAllergy[]
+  currentMedications CurrentMedication[]
+  appointments       Appointment[]
+  consultations      Consultation[]
+  dentalHistory      DentalHistory[]
+  dentalChart        DentalChart[]
+  treatmentPlans     TreatmentPlan[]
+  prescriptions      Prescription[]
+  invoices           Invoice[]
+  attachments        Attachment[]
+  ragDocuments       RagDocument[]
 
   @@index([userId, createdAt])
+  @@index([assignedDoctorId])
   @@unique([userId, email])
 }
 
@@ -47,4 +99,295 @@ model Message {
   createdAt DateTime    @default(now())
 
   @@index([patientId, createdAt])
+}
+
+model EmergencyContact {
+  id             String   @id @default(uuid()) @db.Uuid
+  patientId      String   @db.Uuid
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  fullName       String
+  relationship   String?
+  phoneNumber    String
+  alternatePhone String?
+  address        String?
+  createdAt      DateTime @default(now())
+
+  @@index([patientId])
+}
+
+model MedicalCondition {
+  id               String                  @id @default(uuid()) @db.Uuid
+  name             String                  @unique
+  category         String?
+  patientHistories PatientMedicalHistory[]
+}
+
+model PatientMedicalHistory {
+  id            String           @id @default(uuid()) @db.Uuid
+  patientId     String           @db.Uuid
+  conditionId   String           @db.Uuid
+  patient       Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  condition     MedicalCondition @relation(fields: [conditionId], references: [id], onDelete: Cascade)
+  status        String           @default("active")
+  diagnosedDate DateTime?        @db.Date
+  notes         String?
+  recordedAt    DateTime         @default(now())
+
+  @@index([patientId, recordedAt])
+  @@index([conditionId])
+}
+
+model Allergy {
+  id        String           @id @default(uuid()) @db.Uuid
+  name      String           @unique
+  patients  PatientAllergy[]
+}
+
+model PatientAllergy {
+  id         String   @id @default(uuid()) @db.Uuid
+  patientId  String   @db.Uuid
+  allergyId  String   @db.Uuid
+  patient    Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  allergy    Allergy  @relation(fields: [allergyId], references: [id], onDelete: Cascade)
+  severity   String?
+  reaction   String?
+  notes      String?
+  recordedAt DateTime @default(now())
+
+  @@index([patientId, recordedAt])
+  @@index([allergyId])
+}
+
+model CurrentMedication {
+  id           String    @id @default(uuid()) @db.Uuid
+  patientId    String    @db.Uuid
+  patient      Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  medicineName String
+  dosage       String?
+  frequency    String?
+  startDate    DateTime? @db.Date
+  endDate      DateTime? @db.Date
+  notes        String?
+
+  @@index([patientId])
+}
+
+model Appointment {
+  id              String        @id @default(uuid()) @db.Uuid
+  patientId       String        @db.Uuid
+  doctorId        String?       @db.Uuid
+  patient         Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor          Doctor?       @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  appointmentDate DateTime
+  reasonForVisit  String?
+  status          String        @default("scheduled")
+  createdAt       DateTime      @default(now())
+  consultation    Consultation?
+  invoice         Invoice?
+
+  @@index([patientId, appointmentDate])
+  @@index([doctorId, appointmentDate])
+}
+
+model Consultation {
+  id             String        @id @default(uuid()) @db.Uuid
+  appointmentId  String?       @unique @db.Uuid
+  patientId      String        @db.Uuid
+  doctorId       String?       @db.Uuid
+  appointment    Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  patient        Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor         Doctor?       @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  symptoms       String?
+  diagnosis      String?
+  treatmentPlan  String?
+  clinicalNotes  String?
+  followUpDate   DateTime?     @db.Date
+  createdAt      DateTime      @default(now())
+  treatmentPlans TreatmentPlan[]
+  prescriptions  Prescription[]
+  attachments    Attachment[]
+
+  @@index([patientId, createdAt])
+  @@index([doctorId, createdAt])
+}
+
+model DentalHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  patientId     String   @db.Uuid
+  patient       Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  issueName     String?
+  description   String?
+  treatmentDone String?
+  toothNumber   String?
+  recordedAt    DateTime @default(now())
+
+  @@index([patientId, recordedAt])
+}
+
+model DentalChart {
+  id          String   @id @default(uuid()) @db.Uuid
+  patientId   String   @db.Uuid
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  toothNumber String
+  condition   String?
+  notes       String?
+  updatedAt   DateTime @default(now())
+
+  @@index([patientId, updatedAt])
+  @@unique([patientId, toothNumber])
+}
+
+model TreatmentPlan {
+  id            String              @id @default(uuid()) @db.Uuid
+  patientId     String              @db.Uuid
+  doctorId      String?             @db.Uuid
+  consultationId String?            @db.Uuid
+  patient       Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor        Doctor?             @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  consultation  Consultation?       @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  title         String?
+  description   String?
+  status        String              @default("planned")
+  estimatedCost Decimal?            @db.Decimal(10, 2)
+  createdAt     DateTime            @default(now())
+  items         TreatmentPlanItem[]
+
+  @@index([patientId, createdAt])
+  @@index([doctorId, createdAt])
+  @@index([consultationId])
+}
+
+model TreatmentPlanItem {
+  id              String        @id @default(uuid()) @db.Uuid
+  treatmentPlanId String        @db.Uuid
+  treatmentPlan   TreatmentPlan @relation(fields: [treatmentPlanId], references: [id], onDelete: Cascade)
+  procedureName   String
+  toothNumber     String?
+  cost            Decimal?      @db.Decimal(10, 2)
+  status          String        @default("pending")
+  notes           String?
+}
+
+model Prescription {
+  id             String             @id @default(uuid()) @db.Uuid
+  consultationId String?            @db.Uuid
+  patientId      String             @db.Uuid
+  doctorId       String?            @db.Uuid
+  consultation   Consultation?      @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  patient        Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor         Doctor?            @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  createdAt      DateTime           @default(now())
+  items          PrescriptionItem[]
+
+  @@index([consultationId])
+  @@index([patientId, createdAt])
+  @@index([doctorId, createdAt])
+}
+
+model PrescriptionItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  prescriptionId String       @db.Uuid
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicineName   String
+  dosage         String?
+  frequency      String?
+  duration       String?
+  instructions   String?
+}
+
+model Invoice {
+  id           String       @id @default(uuid()) @db.Uuid
+  patientId    String       @db.Uuid
+  appointmentId String?     @unique @db.Uuid
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  totalAmount  Decimal      @default(0) @db.Decimal(10, 2)
+  discount     Decimal      @default(0) @db.Decimal(10, 2)
+  finalAmount  Decimal      @default(0) @db.Decimal(10, 2)
+  status       String       @default("unpaid")
+  createdAt    DateTime     @default(now())
+  payments     Payment[]
+
+  @@index([patientId, createdAt])
+}
+
+model Payment {
+  id            String    @id @default(uuid()) @db.Uuid
+  invoiceId     String    @db.Uuid
+  invoice       Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount        Decimal   @db.Decimal(10, 2)
+  paymentMethod String?
+  paymentDate   DateTime  @default(now())
+  notes         String?
+
+  @@index([invoiceId, paymentDate])
+}
+
+model Attachment {
+  id             String        @id @default(uuid()) @db.Uuid
+  patientId      String?       @db.Uuid
+  consultationId String?       @db.Uuid
+  fileName       String?
+  fileUrl        String
+  fileType       String?
+  description    String?
+  uploadedById   String?       @db.Uuid
+  patient        Patient?      @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  consultation   Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  uploadedBy     User?         @relation("AttachmentUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  uploadedAt     DateTime      @default(now())
+
+  @@index([patientId, uploadedAt])
+  @@index([consultationId, uploadedAt])
+}
+
+model RagDocument {
+  id         String         @id @default(uuid()) @db.Uuid
+  patientId  String         @db.Uuid
+  patient    Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  sourceType String?
+  sourceId   String?
+  title      String?
+  content    String         @db.Text
+  createdAt  DateTime       @default(now())
+  embeddings RagEmbedding[]
+
+  @@index([patientId, createdAt])
+}
+
+model RagEmbedding {
+  id         String      @id @default(uuid()) @db.Uuid
+  documentId String      @db.Uuid
+  document   RagDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkText  String      @db.Text
+  embedding  Json?
+  createdAt  DateTime    @default(now())
+
+  @@index([documentId, createdAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  token     String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String?
+  tableName String?
+  recordId  String?
+  oldData   Json?
+  newData   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([tableName, recordId])
 }

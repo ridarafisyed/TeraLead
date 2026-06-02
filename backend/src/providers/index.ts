@@ -9,13 +9,21 @@ const mockProvider = new MockAiProvider();
 export const aiProvider: AiProvider = {
   async generate(input) {
     if (!env.AI_SERVICE_URL) {
-      return mockProvider.generate(input);
+      const fallback = await mockProvider.generate(input);
+      return {
+        ...fallback,
+        warning: 'AI service is not configured, so this draft came from the local mock fallback.'
+      };
     }
 
     try {
       return await httpProvider.generate(input);
     } catch {
-      return mockProvider.generate(input);
+      const fallback = await mockProvider.generate(input);
+      return {
+        ...fallback,
+        warning: 'AI service is unavailable, so this draft came from the local mock fallback.'
+      };
     }
   }
 };

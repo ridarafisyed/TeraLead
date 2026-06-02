@@ -3,13 +3,17 @@ import { HttpError } from '../utils/http.js';
 import { verifyToken } from '../utils/jwt.js';
 
 export function requireAuth(req: Request, _res: Response, next: NextFunction) {
+  const cookieToken = req.cookies?.token as string | undefined;
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
-    return next(new HttpError(401, 'UNAUTHORIZED', 'Missing or invalid authorization header'));
+  const bearerToken = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+  const rawToken = cookieToken ?? bearerToken;
+
+  if (!rawToken) {
+    return next(new HttpError(401, 'UNAUTHORIZED', 'Missing or invalid authorization'));
   }
 
   try {
-    req.auth = verifyToken(header.slice(7));
+    req.auth = verifyToken(rawToken);
     next();
   } catch {
     next(new HttpError(401, 'UNAUTHORIZED', 'Invalid or expired token'));

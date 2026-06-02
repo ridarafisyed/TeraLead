@@ -1,8 +1,12 @@
 FROM node:20-alpine
 WORKDIR /app
+RUN apk add --no-cache postgresql-client
 COPY package*.json ./
 RUN npm install
 COPY . .
-RUN npm run prisma:generate && npm run build
+# Prisma generate only needs syntactically valid URLs at build time.
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/teralead
+ENV DIRECT_URL=postgresql://postgres:postgres@localhost:5432/teralead
+RUN chmod +x scripts/start.sh && npm run prisma:generate && npm run build
 EXPOSE 4000
-CMD ["sh", "-c", "npm run prisma:deploy && npm run start"]
+CMD ["./scripts/start.sh"]
